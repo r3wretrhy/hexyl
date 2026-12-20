@@ -1,3 +1,10 @@
+# Unreleased
+
+## Bugfixes
+
+- Keep a short little-endian group in its own columns, with the gap on the high side (@r3wretrhy)
+
+
 # v0.17.0
 
 ## Features

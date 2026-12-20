@@ -417,6 +417,59 @@ mod group_and_endianness {
     }
 
     #[test]
+    fn little_endian_partial_group_stays_right_aligned() {
+        // 4-byte groups: "abcd" is a full word, "efg" is short. The short
+        // word's low byte must sit in the same column as the full word's.
+        hexyl()
+            .arg("--color=never")
+            .arg("--panels=2")
+            .arg("--group-size=4")
+            .arg("--endianness=little")
+            .write_stdin("abcdefg")
+            .assert()
+            .success()
+            .stdout(
+                "┌────────┬───────────────────┬───────────────────┬────────┬────────┐\n\
+                 │00000000│ 64636261   676665 ┊                   │abcdefg ┊        │\n\
+                 └────────┴───────────────────┴───────────────────┴────────┴────────┘\n",
+            );
+    }
+
+    #[test]
+    fn little_endian_opening_group_pads_high_bytes() {
+        hexyl()
+            .arg("--color=never")
+            .arg("--panels=2")
+            .arg("--group-size=4")
+            .arg("--endianness=little")
+            .write_stdin("abc")
+            .assert()
+            .success()
+            .stdout(
+                "┌────────┬───────────────────┬───────────────────┬────────┬────────┐\n\
+                 │00000000│   636261          ┊                   │abc     ┊        │\n\
+                 └────────┴───────────────────┴───────────────────┴────────┴────────┘\n",
+            );
+    }
+
+    #[test]
+    fn little_endian_group2_partial_byte_on_the_right() {
+        hexyl()
+            .arg("--color=never")
+            .arg("--panels=2")
+            .arg("--group-size=2")
+            .arg("--endianness=little")
+            .write_stdin("abc")
+            .assert()
+            .success()
+            .stdout(
+                "┌────────┬─────────────────────┬─────────────────────┬────────┬────────┐\n\
+                 │00000000│ 6261   63           ┊                     │abc     ┊        │\n\
+                 └────────┴─────────────────────┴─────────────────────┴────────┴────────┘\n",
+            );
+    }
+
+    #[test]
     fn group_size_invalid() {
         hexyl()
             .arg("ascii")
