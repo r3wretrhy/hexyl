@@ -621,6 +621,22 @@ impl<'a, Writer: Write> Printer<'a, Writer> {
                     .write_all(self.byte_hex_panel[b as usize].as_bytes())?;
             }
         }
+        self.finish_hex_cell(i)
+    }
+
+    /// Spaces for one missing byte. Unlike `Squeezer::Print`, this never draws
+    /// the squeeze asterisk (a short little-endian group can start with a gap).
+    fn print_pad_byte(&mut self, i: usize) -> io::Result<()> {
+        if i.is_multiple_of(self.group_size as usize) {
+            self.writer.write_all(b" ")?;
+        }
+        for _ in 0..self.base_digits {
+            self.writer.write_all(b" ")?;
+        }
+        self.finish_hex_cell(i)
+    }
+
+    fn finish_hex_cell(&mut self, i: usize) -> io::Result<()> {
         // byte is last in panel
         if i % 8 == 7 {
             if self.show_color {
@@ -643,6 +659,27 @@ impl<'a, Writer: Write> Printer<'a, Writer> {
                         .encode_utf8(&mut [0; 4])
                         .as_bytes(),
                 )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Print a line whose last little-endian group is shorter than `group_size`.
+    ///
+    /// Missing bytes are the high end of that word, so the gap belongs on the
+    /// left. Reversing only the bytes that exist and then padding on the right
+    /// shifts the low byte out of its column.
+    fn print_partial_little_endian_line(&mut self, n: usize) -> io::Result<()> {
+        let width = 8 * self.panels as usize;
+        let group_sz = self.group_size as usize;
+        for i in 0..width {
+            let start = i - i % group_sz;
+            let src = start + (group_sz - 1 - (i - start));
+            if src < n {
+                self.squeezer = Squeezer::Ignore;
+                self.print_byte(i, self.line_buf[src])?;
+            } else {
+                self.print_pad_byte(i)?;
             }
         }
         Ok(())
@@ -828,10 +865,18 @@ impl<'a, Writer: Write> Printer<'a, Writer> {
             // last line is incomplete
             self.squeezer = Squeezer::Ignore;
             self.print_position_panel()?;
-            self.print_bytes()?;
-            self.squeezer = Squeezer::Print;
-            for i in n..8 * self.panels as usize {
-                self.print_byte(i, 0)?;
+            let group_sz = self.group_size as usize;
+            if matches!(self.endianness, Endianness::Little)
+                && group_sz > 1
+                && !n.is_multiple_of(group_sz)
+            {
+                self.print_partial_little_endian_line(n)?;
+            } else {
+                self.print_bytes()?;
+                self.squeezer = Squeezer::Print;
+                for i in n..8 * self.panels as usize {
+                    self.print_byte(i, 0)?;
+                }
             }
             if self.show_char_panel {
                 self.squeezer = Squeezer::Ignore;
